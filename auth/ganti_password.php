@@ -1,6 +1,8 @@
 <?php
 session_start();
 include '../config/csrf.php';
+// Diisi auth/proses_login.php kalau akun wajib ganti password sebelum boleh masuk
+$wajibNik = $_SESSION['wajib_ganti_nik'] ?? '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -33,7 +35,18 @@ include '../config/csrf.php';
                     <div class="error">New password and confirmation do not match.</div>
                 <?php elseif ($_GET['error'] == 4): ?>
                     <div class="error">New password cannot be empty.</div>
+                <?php elseif ($_GET['error'] == 5): ?>
+                    <div class="error">New password must be at least 6 characters.</div>
+                <?php elseif ($_GET['error'] == 6): ?>
+                    <div class="error">New password must be different from the current password.</div>
                 <?php endif; ?>
+            <?php endif; ?>
+
+            <?php if ($wajibNik !== '' && !isset($_GET['success'])): ?>
+                <div class="error" style="background:#fff8e1;border-color:#f0c36d;color:#7a5600;">
+                    You must change your password before signing in (new account, password reset, or account merge).
+                    The new password also applies to QC Product.
+                </div>
             <?php endif; ?>
 
             <?php if (isset($_GET['success'])): ?>
@@ -44,7 +57,8 @@ include '../config/csrf.php';
                 <?php echo csrfField(); ?>
                 <div class="form-group">
                     <label class="form-label">NIK</label>
-                    <input type="text" name="nik" class="form-input" placeholder="Enter NIK" required autofocus>
+                    <input type="text" name="nik" class="form-input" placeholder="Enter NIK" required
+                           value="<?php echo htmlspecialchars($wajibNik); ?>" <?php echo $wajibNik !== '' ? 'readonly' : 'autofocus'; ?>>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Current Password</label>
@@ -52,7 +66,7 @@ include '../config/csrf.php';
                 </div>
                 <div class="form-group">
                     <label class="form-label">New Password</label>
-                    <input type="password" name="password_baru" class="form-input" placeholder="Enter new password" required>
+                    <input type="password" name="password_baru" class="form-input" placeholder="Min. 6 characters" minlength="6" required>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Confirm New Password</label>
