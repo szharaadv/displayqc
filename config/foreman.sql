@@ -1,15 +1,14 @@
--- Modul Foreman: role foreman, tim (users.foreman_id), absensi harian, overtime.
--- Jalankan sekali di server: mysql displayqc < config/foreman.sql
+-- Modul tim: kepala tim (users.foreman_id -> user role admin), absensi harian, overtime.
+-- Jalankan sekali di server: mysql displayqc < config/foreman.sql, lalu config/roles.sql
 -- Aman dijalankan ulang (pakai IF NOT EXISTS — sintaks MariaDB).
 --
--- users.foreman_id   -> anggota tim milik foreman mana (NULL = belum punya tim).
+-- users.foreman_id   -> kepala tim (admin) dari anggota ini (NULL = belum punya tim).
 -- attendance         -> 1 baris per orang per tanggal (status harian saja).
 -- overtime           -> 1 baris per orang per jadwal OT. Pembagian rata dihitung
 --                       dari SUM(durasi_menit) & COUNT(*) per bulan, status <> 'batal'.
 
-ALTER TABLE `users`
-  MODIFY `role` enum('admin','operator','qc','foreman') NOT NULL;
-
+-- Kolom users.role TIDAK diubah di sini — role dikelola config/roles.sql
+-- (superadmin/admin/user). Kepala tim = user ber-role admin.
 ALTER TABLE `users`
   ADD COLUMN IF NOT EXISTS `foreman_id` int(11) DEFAULT NULL AFTER `role`,
   ADD KEY IF NOT EXISTS `idx_users_foreman` (`foreman_id`);

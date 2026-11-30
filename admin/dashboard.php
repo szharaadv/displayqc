@@ -8,10 +8,8 @@ include '../config/ratio_ui.php';
 
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id']) || $_SESSION['role'] !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_PANEL);
 
 // Shift yang sedang berjalan — batasnya dari config/shift.php
 $shift_kini    = qcShift();
@@ -46,7 +44,7 @@ $window_ratio_mulai   = date('Y-m-d H:i:s', $shift_kemarin[count($shift_kemarin)
 $selected_nik = isset($_GET['nik']) ? $_GET['nik'] : 'all';
 
 $staffList = [];
-$staffQuery = mysqli_query($conn, "SELECT id, nik, nama FROM users WHERE role = 'qc' AND status = 1 ORDER BY nama ASC");
+$staffQuery = mysqli_query($conn, "SELECT id, nik, nama FROM users WHERE role = 'user' AND status = 1 ORDER BY nama ASC");
 while ($s = mysqli_fetch_assoc($staffQuery)) $staffList[] = $s;
 
 $whereNik = "";
@@ -73,7 +71,7 @@ $query = mysqli_query($conn, "
         AND sps.start_time >= '$window_mulai'
         AND sps.start_time <  '$window_selesai'
         AND sps.status = 'done'
-    WHERE u.role = 'qc' AND u.status = 1
+    WHERE u.role = 'user' AND u.status = 1
     GROUP BY u.id, u.nama, u.nik
     ORDER BY total_step DESC
 ");

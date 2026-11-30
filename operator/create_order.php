@@ -5,10 +5,8 @@ include '../config/koneksi.php';
 include '../config/csrf.php';
 /** @var mysqli $conn */
 
-if (!isset($_SESSION['id'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_LANTAI);
 
 // Master data dikirim ke JS sekali; filter per category & pencarian part terjadi di browser.
 $ambil = function (string $sql) use ($conn): array {
@@ -26,7 +24,7 @@ $jumlahPart = array_count_values(array_column($parts, 'category'));
 
 $nama    = ucwords(strtolower(trim($_SESSION['nama'] ?? '')));
 $depan   = explode(' ', $nama)[0];
-$kembali = ($_SESSION['role'] ?? '') === 'qc' && str_contains($_SERVER['HTTP_REFERER'] ?? '', 'main_display') ? '../qc/main_display.php' : '../menu.php';
+$kembali = qcBoleh(QC_LANTAI) && str_contains($_SERVER['HTTP_REFERER'] ?? '', 'main_display') ? '../qc/main_display.php' : '../menu.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">

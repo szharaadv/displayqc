@@ -1,16 +1,11 @@
 <?php
 session_start();
 include '../config/csrf.php';
+include '../config/auth.php';
 
-// Kalau sudah login, redirect ke menu
-if (isset($_SESSION['id'])) {
-    if ($_SESSION['role'] === 'admin') {
-        header("Location: ../admin/dashboard.php");
-    } elseif ($_SESSION['role'] === 'foreman') {
-        header("Location: ../foreman/absensi.php");
-    } else {
-        header("Location: ../menu.php");
-    }
+// Sudah login dengan role yang valid -> langsung ke halaman awal role-nya.
+if (isset($_SESSION['id']) && isset(QC_ROLES[qcPeran()])) {
+    header('Location: ' . qcBeranda());
     exit;
 }
 ?>
@@ -55,7 +50,9 @@ if (isset($_SESSION['id'])) {
                 </div>
             </div>
 
-            <?php if (isset($_GET['error'])): ?>
+            <?php if (($_GET['error'] ?? '') === 'role'): ?>
+                <div class="error">Your account has no valid role yet. Please contact the Superadmin.</div>
+            <?php elseif (isset($_GET['error'])): ?>
                 <div class="error">Incorrect NIK or password.</div>
             <?php endif; ?>
 

@@ -4,19 +4,22 @@ session_start();
 include '../config/koneksi.php';
 include '../config/csrf.php';
 include '../config/foreman.php';
+include '../config/auth.php';
 /** @var mysqli $conn */
 
-if (!isset($_SESSION['id']) || ($_SESSION['role'] ?? '') !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+qcWajib(['superadmin']);   // kelola user & role hanya superadmin
 fmCekMigrasi($conn);
 
-$ROLE = ['admin' => 'Admin', 'foreman' => 'Foreman', 'qc' => 'QC', 'operator' => 'Operator'];
-$ROLE_BADGE = ['admin' => 'b-red', 'foreman' => 'b-blue', 'qc' => 'b-green', 'operator' => ''];
+$ROLE = QC_ROLES;
+$ROLE_BADGE = ['superadmin' => 'b-red', 'admin' => 'b-blue', 'user' => 'b-green'];
+$ROLE_INFO = [
+    'superadmin' => 'Opens everything: manager panel, Users, all teams, and the QC screens.',
+    'admin'      => 'Manager panel and their own team (Attendance, Overtime, Recap). Cannot manage Users or open QC screens.',
+    'user'       => 'QC screens only: Create Order, Order Request, Main Display.',
+];
 
 $users = [];
-$q = mysqli_query($conn, "SELECT id, nik, nama, role, foreman_id, status FROM users ORDER BY FIELD(role,'admin','foreman','qc','operator'), nama");
+$q = mysqli_query($conn, "SELECT id, nik, nama, role, foreman_id, status, dikunci FROM users ORDER BY status DESC, FIELD(role,'superadmin','admin','user'), nama");
 while ($r = mysqli_fetch_assoc($q)) $users[(int)$r['id']] = $r;
 
 // Jumlah riwayat yang menunjuk tiap user — hanya user tanpa riwayat yang boleh dihapus.
@@ -24,7 +27,8 @@ $riwayat = [];
 $q = mysqli_query($conn, "SELECT uid, COUNT(*) n FROM (" . USER_REF_SQL . ") r GROUP BY uid");
 while ($r = mysqli_fetch_assoc($q)) $riwayat[(int)$r['uid']] = (int)$r['n'];
 
-$foremen = array_filter($users, fn($u) => $u['role'] === 'foreman' && (int)$u['status'] === 1);
+// Kepala tim = user ber-role admin yang aktif.
+$foremen = array_filter($users, fn($u) => $u['role'] === 'admin' && (int)$u['status'] === 1);
 
 $filter = $_GET['role'] ?? '';
 $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === $filter) : $users;
@@ -53,8 +57,9 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
         <?php if (isset($_GET['err'])): ?><div class="banner err"><?php echo htmlspecialchars($_GET['err']); ?></div><?php endif; ?>
 
         <p class="intro">
-            Set each user's <strong>role</strong> and <strong>foreman team</strong>. Team members (usually QC)
-            assigned to a foreman appear on that foreman's Attendance &amp; Overtime pages.
+            Set each user's <strong>role</strong> and <strong>team leader</strong>. <strong>Superadmin</strong> opens everything,
+            <strong>Admin</strong> opens the manager panel and their own team, <strong>User</strong> opens the QC screens only.
+            Users assigned to an Admin as team leader appear on that Admin's Attendance &amp; Overtime pages.
             A user can only be <strong>deleted</strong> if they have no history (orders, sampling, attendance, OT);
             users with history should be deactivated instead so their data stays intact.
         </p>
@@ -72,7 +77,7 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
         <div class="card">
             <div class="tbl-wrap">
                 <table class="tbl">
-                    <thead><tr><th>NIK</th><th>Name</th><th>Role</th><th>Foreman (Team)</th><th>Status</th><th></th></tr></thead>
+                    <thead><tr><th>NIK</th><th>Name</th><th>Role</th><th>Team Leader</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                     <?php foreach ($tampil as $u):
                         $fid = (int)$u['foreman_id']; ?>
@@ -83,8 +88,11 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
                             <td><?php echo $fid && isset($users[$fid]) ? htmlspecialchars($users[$fid]['nama']) : '<span class="nik">—</span>'; ?></td>
                             <td><?php echo (int)$u['status'] === 1 ? '<span class="badge b-green">Active</span>' : '<span class="badge">Inactive</span>'; ?></td>
                             <td class="num" style="white-space:nowrap">
+                                <?php // Akun terkunci (users.dikunci) tidak bisa disentuh siapa pun selain pemiliknya sendiri. ?>
+                                <?php if (!(int)$u['dikunci'] || (int)$u['id'] === (int)$_SESSION['id']): ?>
                                 <button class="btn btn-ghost btn-sm" type="button" onclick="bukaModal(<?php echo (int)$u['id']; ?>)">Edit</button>
-                                <?php if ((int)$u['id'] !== (int)$_SESSION['id']):
+                                <?php endif; ?>
+                                <?php if ((int)$u['id'] !== (int)$_SESSION['id'] && !(int)$u['dikunci']):
                                     $n = $riwayat[(int)$u['id']] ?? 0; ?>
                                     <?php if ($n): ?>
                                         <button class="btn btn-soft btn-sm" type="button" disabled title="Has <?php echo $n; ?> history records (order/sampling/attendance/OT) — deactivate instead">Delete</button>
@@ -120,8 +128,9 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
                     </select>
                 </div>
             </div>
+            <div id="role-info" style="margin-top:-6px;font-size:11px;line-height:1.5;color:var(--text3)"></div>
             <div class="field"><label>Name</label><input type="text" name="nama" id="f-nama" maxlength="100" required></div>
-            <div class="field" id="wrap-foreman"><label>Foreman (Team)</label>
+            <div class="field" id="wrap-foreman"><label>Team Leader</label>
                 <select name="foreman_id" id="f-foreman">
                     <option value="0">— None —</option>
                     <?php foreach ($foremen as $f): ?><option value="<?php echo (int)$f['id']; ?>"><?php echo htmlspecialchars($f['nama']); ?></option><?php endforeach; ?>
@@ -147,25 +156,28 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
 <script>
 var USERS = <?php echo json_encode(array_values(array_map(fn($u) => [
     'id' => (int)$u['id'], 'nik' => $u['nik'], 'nama' => $u['nama'], 'role' => $u['role'],
-    'foreman_id' => (int)$u['foreman_id'], 'status' => (int)$u['status'],
+    'foreman_id' => (int)$u['foreman_id'], 'status' => (int)$u['status'], 'dikunci' => (int)$u['dikunci'],
 ], $users))); ?>;
 var SELF_ID = <?php echo (int)$_SESSION['id']; ?>;
+var ROLE_INFO = <?php echo json_encode($ROLE_INFO); ?>;
 
 function el(id) { return document.getElementById(id); }
 function syncForeman() {
-    // Foreman & admin tidak masuk tim siapa pun.
+    // Hanya role user yang punya kepala tim.
     var r = el('f-role').value;
-    el('wrap-foreman').style.display = (r === 'admin' || r === 'foreman') ? 'none' : '';
+    el('wrap-foreman').style.display = r === 'user' ? '' : 'none';
+    el('role-info').textContent = ROLE_INFO[r] || '';
 }
 function bukaModal(id) {
-    var u = USERS.find(function (x) { return x.id === id; }) || {id: 0, nik: '', nama: '', role: 'qc', foreman_id: 0, status: 1};
+    var u = USERS.find(function (x) { return x.id === id; }) || {id: 0, nik: '', nama: '', role: 'user', foreman_id: 0, status: 1};
     el('m-title').textContent = id ? 'Edit User' : 'Add User';
     el('f-id').value = u.id; el('f-nik').value = u.nik || ''; el('f-nama').value = u.nama;
     el('f-role').value = u.role; el('f-foreman').value = u.foreman_id; el('f-status').value = u.status;
     el('f-pass').value = ''; el('f-pass').required = !id;
     el('h-pass').textContent = id ? 'Leave blank to keep current' : 'Required for new users';
-    // Admin yang sedang login tidak bisa menurunkan role / menonaktifkan dirinya sendiri.
-    el('f-role').disabled = el('f-status').disabled = (id === SELF_ID);
+    // Superadmin yang sedang login tidak bisa menurunkan role / menonaktifkan dirinya sendiri.
+    // Akun terkunci juga: role & status tetap (dicek ulang di users_action.php).
+    el('f-role').disabled = el('f-status').disabled = (id === SELF_ID || u.dikunci === 1);
     syncForeman();
     el('modal').classList.add('open');
     el('f-nama').focus();

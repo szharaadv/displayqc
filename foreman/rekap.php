@@ -57,7 +57,7 @@ if (isset($_GET['export'])) {
         $s2[] = [$o['tanggal'], $a['nik'], $a['nama'], substr($o['jam_mulai'], 0, 5), substr($o['jam_selesai'], 0, 5),
                  round($o['durasi_menit'] / 60, 2), FM_STATUS_OT[$o['status']], $o['keterangan'], $o['alasan_lewati']];
     }
-    xlsxKirim("Foreman_Recap_$bulan.xlsx", ['Recap' => $s1, 'OT Detail' => $s2]);
+    xlsxKirim("Team_Recap_$bulan.xlsx", ['Recap' => $s1, 'OT Detail' => $s2]);
     exit;
 }
 

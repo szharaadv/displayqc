@@ -11,10 +11,8 @@ if (!isset($_SESSION['id'])) {
 }
 
 // Hanya role qc yang boleh akses
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'qc') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_LANTAI);
 
 csrfVerify();
 

@@ -93,7 +93,7 @@ $belumDapat = count(array_filter($kandidat, fn($k) => $k['kali'] === 0));
 
         <?php if (!$anggota): ?>
             <div class="card"><div class="empty">
-                <?php echo $ctx['is_admin'] ? 'No members in this team.' : 'Your team has no members yet. Ask an admin to set up the team in the Users menu.'; ?>
+                <?php echo $ctx['is_admin'] ? 'No members in this team.' : 'Your team has no members yet. Ask the Superadmin to assign members to you in the Users menu.'; ?>
             </div></div>
         <?php else: ?>
 

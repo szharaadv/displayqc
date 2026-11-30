@@ -9,10 +9,8 @@ if (!isset($_SESSION['id'])) {
     exit;
 }
 
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'qc') {
-    header("Location: display.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_LANTAI);
 
 function qcValidDate(?string $v): ?string {
     if ($v === null || $v === '') return null;

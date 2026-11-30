@@ -2,6 +2,7 @@
 session_start();
 include '../config/koneksi.php';
 include '../config/csrf.php';
+include '../config/auth.php';
 /** @var mysqli $conn */
 
 csrfVerify();
@@ -25,13 +26,14 @@ if ($user && password_verify($password, $user['password'])) {
     $_SESSION['nama'] = $user['nama'];
     $_SESSION['role'] = $user['role'];
 
-    if ($user['role'] === 'admin') {
-        header("Location: ../admin/dashboard.php");
-    } elseif ($user['role'] === 'foreman') {
-        header("Location: ../foreman/absensi.php");
-    } else {
-        header("Location: ../menu.php");
+    // Role di luar superadmin/admin/user (mis. database belum dimigrasi config/roles.sql)
+    // tidak boleh masuk — kalau dibiarkan, tiap halaman akan menolaknya.
+    if (!isset(QC_ROLES[$user['role']])) {
+        $_SESSION = [];
+        header("Location: login.php?error=role");
+        exit;
     }
+    header('Location: ' . qcBeranda());
     exit;
 } else {
     header("Location: login.php?error=1");

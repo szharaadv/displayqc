@@ -5,10 +5,8 @@ include '../config/koneksi.php';
 /** @var mysqli $conn */
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id']) || ($_SESSION['role'] ?? '') !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(['superadmin']);   // berdampak ke semua perhitungan ratio — superadmin saja
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header("Location: kalender.php");

@@ -1,9 +1,7 @@
 <?php
 session_start();
-if (!isset($_SESSION['role']) || ($_SESSION['role'] != 'operator' && $_SESSION['role'] != 'admin')) {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_LANTAI);
 ?>
 <!DOCTYPE html>
 <html>

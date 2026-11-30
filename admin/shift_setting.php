@@ -6,10 +6,8 @@ include '../config/shift.php';
 /** @var mysqli $conn */
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id']) || ($_SESSION['role'] ?? '') !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(['superadmin']);   // berdampak ke semua perhitungan ratio — superadmin saja
 
 // Ambil nilai shift saat ini dari DB (mentah), supaya form menampilkan jam apa
 // adanya. Kalau tabel kosong, isi dari default lewat qcMuatShift().

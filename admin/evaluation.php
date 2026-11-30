@@ -7,10 +7,8 @@ include '../config/ratio_ui.php';
 /** @var mysqli $conn */
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id']) || $_SESSION['role'] !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_PANEL);
 
 $sel_month = isset($_GET['month']) && $_GET['month'] !== '' ? (int)$_GET['month'] : (int)date('m');
 $sel_year  = isset($_GET['year'])  && $_GET['year']  !== '' ? (int)$_GET['year']  : (int)date('Y');
@@ -21,7 +19,7 @@ $date_from  = "{$sel_year}-{$month_pad}-01";
 $date_to    = date('Y-m-t', strtotime($date_from));
 
 $staffList = [];
-$staffQuery = mysqli_query($conn, "SELECT id, nik, nama FROM users WHERE role = 'qc' ORDER BY nama ASC");
+$staffQuery = mysqli_query($conn, "SELECT id, nik, nama FROM users WHERE role = 'user' ORDER BY nama ASC");
 while ($s = mysqli_fetch_assoc($staffQuery)) $staffList[] = $s;
 
 $whereNik = '';
@@ -47,7 +45,7 @@ $summaryQuery = mysqli_query($conn, "
     LEFT JOIN sampling_process_steps sps ON sps.qc_user_id = u.id
         AND DATE(sps.created_at) BETWEEN '$date_from' AND '$date_to'
         AND sps.status = 'done'
-    WHERE u.role = 'qc' $whereNik
+    WHERE u.role = 'user' $whereNik
     GROUP BY u.id, u.nama, u.nik
     ORDER BY total_step DESC
 ");

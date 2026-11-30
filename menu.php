@@ -2,19 +2,14 @@
 date_default_timezone_set('Asia/Jakarta');
 session_start();
 
-if (!isset($_SESSION['id'])) {
-    header("Location: auth/login.php");
-    exit;
-}
+include 'config/auth.php';
+qcWajib(array_keys(QC_ROLES), '');
 
 include 'config/koneksi.php';
 include 'config/shift.php';
 /** @var mysqli $conn */
 
-$role       = $_SESSION['role'] ?? '';
-$is_qc      = $role === 'qc';
-$is_admin   = $role === 'admin';
-$is_foreman = $role === 'foreman';
+$role = qcPeran();
 
 // "MUHAMMAD RIZKI" -> "Muhammad Rizki"; inisial "MR"
 $nama    = ucwords(strtolower(trim($_SESSION['nama'] ?? '')));
@@ -22,7 +17,7 @@ $bagian  = preg_split('/\s+/', $nama);
 $inisial = strtoupper(substr($bagian[0] ?? '', 0, 1) . (isset($bagian[1]) ? substr($bagian[1], 0, 1) : substr($bagian[0] ?? '', 1, 1)));
 $jam     = (int)date('G');
 $sapa    = $jam < 11 ? 'Good morning' : ($jam < 15 ? 'Good afternoon' : ($jam < 19 ? 'Good evening' : 'Hi'));
-$ROLE    = ['admin' => 'Manager', 'foreman' => 'Foreman', 'qc' => 'QC Staff', 'operator' => 'Operator'];
+$ROLE    = QC_ROLES;
 $shift   = qcShift();
 
 // Ikon (path SVG) per menu.
@@ -32,14 +27,23 @@ $ico = [
     'display' => '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
     'manager' => '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
     'foreman' => '<path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17,11 19,13 23,9"/>',
+    'users'   => '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
 ];
-$menu = [
-    ['href' => 'operator/create_order.php', 'ico' => 'order',   'judul' => 'Create Order',  'sub' => 'Submit a new sampling order', 'utama' => true],
-    ['href' => 'qc/display.php',            'ico' => 'request', 'judul' => 'Order Request', 'sub' => 'See all orders and their status'],
-];
-if ($is_qc)      $menu[] = ['href' => 'qc/main_display.php', 'ico' => 'display', 'judul' => 'Main Display QC',   'sub' => 'Process your sampling jobs'];
-if ($is_foreman) $menu[] = ['href' => 'foreman/absensi.php', 'ico' => 'foreman', 'judul' => 'Foreman',           'sub' => 'Attendance & overtime'];
-if ($is_admin)   $menu[] = ['href' => 'admin/dashboard.php', 'ico' => 'manager', 'judul' => 'Manager Dashboard', 'sub' => 'Operation ratio & evaluation'];
+// Kartu menu per role (lihat config/auth.php). Kartu pertama yang tersedia jadi kartu utama.
+$menu = [];
+if (qcBoleh(QC_LANTAI)) {
+    $menu[] = ['href' => 'operator/create_order.php', 'ico' => 'order',   'judul' => 'Create Order',    'sub' => 'Submit a new sampling order'];
+    $menu[] = ['href' => 'qc/display.php',            'ico' => 'request', 'judul' => 'Order Request',   'sub' => 'See all orders and their status'];
+    $menu[] = ['href' => 'qc/main_display.php',       'ico' => 'display', 'judul' => 'Main Display QC', 'sub' => 'Process your sampling jobs'];
+}
+if (qcBoleh(QC_PANEL)) {
+    $menu[] = ['href' => 'admin/dashboard.php',  'ico' => 'manager', 'judul' => 'Manager Dashboard', 'sub' => 'Operation ratio & evaluation'];
+    $menu[] = ['href' => 'foreman/absensi.php',  'ico' => 'foreman', 'judul' => 'Team',              'sub' => 'Attendance & overtime'];
+}
+if (qcBoleh(['superadmin'])) {
+    $menu[] = ['href' => 'admin/users.php',      'ico' => 'users',   'judul' => 'Users',             'sub' => 'Roles & team leaders'];
+}
+if ($menu) $menu[0]['utama'] = true;
 ?>
 <!DOCTYPE html>
 <html lang="en">

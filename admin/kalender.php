@@ -6,10 +6,8 @@ include '../config/calendar.php';
 /** @var mysqli $conn */
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id']) || ($_SESSION['role'] ?? '') !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(['superadmin']);   // berdampak ke semua perhitungan ratio — superadmin saja
 
 $tahun = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
 if ($tahun < 2000 || $tahun > 2100) $tahun = (int)date('Y');
@@ -23,6 +21,22 @@ foreach ($map as $tgl => $info) {
     }
 }
 ksort($pengecualian);
+
+// Jadwal OT tim (modul Overtime) per tanggal — hanya ditampilkan sebagai tanda,
+// tidak mengubah status hari kerja. try/catch: tabel overtime bisa belum ada.
+$otTgl = [];
+try {
+    $q = mysqli_query($conn, "SELECT o.tanggal, u.nama, o.jam_mulai, o.jam_selesai, o.status
+                              FROM overtime o JOIN users u ON u.id = o.user_id
+                              WHERE o.status <> 'batal' AND o.tanggal BETWEEN '$tahun-01-01' AND '$tahun-12-31'
+                              ORDER BY o.tanggal, o.jam_mulai, u.nama");
+    while ($r = mysqli_fetch_assoc($q)) {
+        $otTgl[$r['tanggal']][] = ucwords(strtolower($r['nama'])) . ' ' . substr($r['jam_mulai'], 0, 5) . '–' . substr($r['jam_selesai'], 0, 5)
+                                 . ($r['status'] === 'selesai' ? ' ✓' : '');
+    }
+} catch (\Throwable $e) {
+    $otTgl = [];
+}
 
 $BULAN = ['', 'January', 'February', 'March', 'April', 'May', 'June',
           'July', 'August', 'September', 'October', 'November', 'December'];
@@ -79,6 +93,10 @@ $nama_login = $_SESSION['nama'] ?? 'Admin';
         .day.holiday { background:var(--red-soft); color:var(--red); font-weight:700; }
         .day.overtime { background:var(--green-soft); color:var(--green); font-weight:700; }
         .day:not(.empty):hover { border-color:var(--red); }
+        .ot-badge { position:absolute; top:-4px; right:-4px; min-width:15px; height:15px; padding:0 4px; border-radius:8px; background:#2563eb; color:#fff; font-size:9px; font-style:normal; font-weight:800; line-height:15px; text-align:center; box-shadow:0 0 0 2px #fff; display:inline-block; }
+        .ot-list { margin:-4px 0 16px; padding:10px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:12px; color:#1e40af; }
+        .ot-list b { display:block; font-size:10px; text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; }
+        .ot-list a { display:inline-block; margin-top:6px; color:#2563eb; font-weight:700; text-decoration:none; }
         .day.today::after { content:''; position:absolute; bottom:3px; left:50%; transform:translateX(-50%); width:4px; height:4px; border-radius:50%; background:var(--red); }
         .excep { margin-top:26px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; }
         .excep-head { padding:14px 18px; border-bottom:1px solid var(--border); font-size:13px; font-weight:700; }
@@ -144,6 +162,7 @@ $nama_login = $_SESSION['nama'] ?? 'Admin';
             <span><i class="swatch sw-off"></i> Weekend off</span>
             <span><i class="swatch sw-holiday"></i> Holiday</span>
             <span><i class="swatch sw-overtime"></i> Overtime</span>
+            <span><i class="ot-badge" style="position:static">3</i> Team OT scheduled (people)</span>
         </div>
 
         <div class="cal-grid">
@@ -165,13 +184,15 @@ $nama_login = $_SESSION['nama'] ?? 'Admin';
                             $info = qcHari($tgl);
                             $cls  = $info['tipe']; // work|off|holiday|overtime
                             $today = ($tgl === $hariIni) ? ' today' : '';
-                            $ttl  = $info['label'] !== '' ? htmlspecialchars($info['label']) : '';
+                            $ot   = $otTgl[$tgl] ?? [];
+                            $ttl  = htmlspecialchars(trim($info['label'] . ($ot ? ($info['label'] !== '' ? ' · ' : '') . 'Team OT: ' . count($ot) . ' people' : '')));
                         ?>
                         <div class="day <?php echo $cls . $today; ?>"
                              data-date="<?php echo $tgl; ?>"
                              data-tipe="<?php echo $cls === 'off' || $cls === 'work' ? 'normal' : $cls; ?>"
                              data-label="<?php echo htmlspecialchars($info['label']); ?>"
-                             title="<?php echo $ttl; ?>"><?php echo $d; ?></div>
+                             data-ot="<?php echo htmlspecialchars(json_encode($ot)); ?>"
+                             title="<?php echo $ttl; ?>"><?php echo $d; ?><?php if ($ot): ?><i class="ot-badge"><?php echo count($ot); ?></i><?php endif; ?></div>
                         <?php endfor; ?>
                     </div>
                 </div>
@@ -217,6 +238,7 @@ $nama_login = $_SESSION['nama'] ?? 'Admin';
             <span class="lbl">Date</span>
             <div class="val-date" id="m-date-text">—</div>
             <input type="hidden" name="tanggal" id="m-tanggal">
+            <div class="ot-list" id="m-ot" hidden></div>
 
             <span class="lbl">Status</span>
             <div class="radio-set">
@@ -248,7 +270,18 @@ $nama_login = $_SESSION['nama'] ?? 'Admin';
         return parseInt(p[2], 10) + ' ' + bulan[parseInt(p[1], 10) - 1] + ' ' + p[0];
     }
 
-    function openModal(date, tipe, label) {
+    // Jadwal OT tim di tanggal ini (read-only) + link ke halaman Overtime.
+    function tampilOt(date, ot) {
+        var box = document.getElementById('m-ot');
+        box.hidden = !ot.length;
+        if (!ot.length) return;
+        box.innerHTML = '<b>Team overtime (' + ot.length + ')</b>';
+        ot.forEach(function (s) { var d = document.createElement('div'); d.textContent = s; box.appendChild(d); });
+        var a = document.createElement('a'); a.href = '../foreman/overtime.php?tgl=' + date; a.textContent = 'Open in Overtime →'; box.appendChild(a);
+    }
+
+    function openModal(date, tipe, label, ot) {
+        tampilOt(date, ot || []);
         mTanggal.value = date;
         mDateText.textContent = fmt(date);
         mLabel.value = label || '';
@@ -259,7 +292,7 @@ $nama_login = $_SESSION['nama'] ?? 'Admin';
 
     document.querySelectorAll('.day:not(.empty)').forEach(function (el) {
         el.addEventListener('click', function () {
-            openModal(el.dataset.date, el.dataset.tipe, el.dataset.label);
+            openModal(el.dataset.date, el.dataset.tipe, el.dataset.label, JSON.parse(el.dataset.ot || '[]'));
         });
     });
     document.querySelectorAll('.link-edit').forEach(function (el) {

@@ -42,24 +42,22 @@ const USER_REF_SQL = "SELECT created_by uid FROM sampling_orders
     UNION ALL SELECT dibuat_oleh FROM overtime";
 
 /**
- * Konteks akses halaman foreman. Berhenti (redirect) kalau bukan foreman/admin.
+ * Konteks akses halaman tim (Attendance/Overtime/Recap). Hanya superadmin & admin.
  *
- * foreman_id: tim yang sedang dilihat. Foreman selalu timnya sendiri; admin
- * memilih lewat parameter ?fm= (0 = semua QC aktif).
+ * foreman_id: kepala tim yang sedang dilihat. Admin = kepala tim, selalu melihat
+ * timnya sendiri. Superadmin memilih tim lewat ?fm= (0 = semua user aktif).
+ * 'is_admin' = boleh memilih tim (superadmin) — nama lama dipertahankan.
  * @return array{is_admin:bool,foreman_id:int,foremen:array}
  */
 function fmKonteks(mysqli $conn): array {
-    $role = $_SESSION['role'] ?? '';
-    if (!isset($_SESSION['id']) || ($role !== 'foreman' && $role !== 'admin')) {
-        header("Location: ../auth/login.php");
-        exit;
-    }
+    include_once __DIR__ . '/auth.php';
+    qcWajib(QC_PANEL);
     fmCekMigrasi($conn);
-    if ($role === 'foreman') {
+    if (qcPeran() === 'admin') {
         return ['is_admin' => false, 'foreman_id' => (int)$_SESSION['id'], 'foremen' => []];
     }
     $foremen = [];
-    $q = mysqli_query($conn, "SELECT id, nama FROM users WHERE role = 'foreman' AND status = 1 ORDER BY nama");
+    $q = mysqli_query($conn, "SELECT id, nama FROM users WHERE role = 'admin' AND status = 1 ORDER BY nama");
     while ($r = mysqli_fetch_assoc($q)) $foremen[(int)$r['id']] = $r['nama'];
     $fm = (int)($_REQUEST['fm'] ?? 0);
     if (!isset($foremen[$fm])) $fm = 0;
@@ -77,13 +75,13 @@ function fmCekMigrasi(mysqli $conn): void {
         mysqli_query($conn, "SELECT 1 FROM overtime LIMIT 0");
     } catch (\Throwable $e) {
         http_response_code(500);
-        die('Foreman module is not active yet: run the config/foreman.sql migration on this database.');
+        die('Team module is not active yet: run the config/foreman.sql migration on this database.');
     }
 }
 
-/** Anggota aktif tim, urut nama. foreman_id 0 = semua QC aktif (khusus admin). */
+/** Anggota aktif tim (role user), urut nama. foreman_id 0 = semua user aktif (khusus superadmin). */
 function fmAnggota(mysqli $conn, int $foremanId): array {
-    $where = $foremanId > 0 ? "foreman_id = $foremanId" : "role = 'qc'";
+    $where = "role = 'user'" . ($foremanId > 0 ? " AND foreman_id = $foremanId" : '');
     $q = mysqli_query($conn, "SELECT id, nik, nama FROM users WHERE status = 1 AND $where ORDER BY nama");
     $out = [];
     while ($r = mysqli_fetch_assoc($q)) $out[(int)$r['id']] = $r;
@@ -177,9 +175,9 @@ function fmFilterBar(array $ctx, array $o): string {
         <?php if ($ctx['is_admin']): ?>
         <label class="fctl">
             <span class="fctl-ico"><?php echo $svg('tim'); ?></span>
-            <span class="fctl-txt"><small>Foreman Team</small>
+            <span class="fctl-txt"><small>Team</small>
                 <select name="fm" onchange="this.form.submit()">
-                    <option value="0">All QC</option>
+                    <option value="0">All Users</option>
                     <?php foreach ($ctx['foremen'] as $fid => $fn): ?>
                         <option value="<?php echo $fid; ?>" <?php echo $fid === $ctx['foreman_id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($fn); ?></option>
                     <?php endforeach; ?>

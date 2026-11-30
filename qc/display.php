@@ -5,12 +5,10 @@ include '../config/koneksi.php';
 /** @var mysqli $conn */
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_LANTAI);
 
-$is_qc = isset($_SESSION['role']) && $_SESSION['role'] === 'qc';
+$is_qc = qcBoleh(QC_LANTAI);
 
 $query = mysqli_query($conn, "
     SELECT 

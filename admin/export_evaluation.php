@@ -7,10 +7,8 @@ include '../config/xlsx.php';
 /** @var mysqli $conn */
 mysqli_query($conn, "SET time_zone = '+07:00'");
 
-if (!isset($_SESSION['id']) || $_SESSION['role'] !== 'admin') {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_PANEL);
 
 $sel_month = isset($_GET['month']) && $_GET['month'] !== '' ? (int)$_GET['month'] : (int)date('m');
 $sel_year  = isset($_GET['year'])  && $_GET['year']  !== '' ? (int)$_GET['year']  : (int)date('Y');
@@ -40,7 +38,7 @@ $stepQuery = mysqli_query($conn, "
     SELECT u.id AS uid, sps.start_time
     FROM sampling_process_steps sps
     JOIN users u ON sps.qc_user_id = u.id
-    WHERE u.role = 'qc'
+    WHERE u.role = 'user'
       AND DATE(sps.start_time) BETWEEN '$date_from' AND '$date_to'
       AND sps.status = 'done'
       $whereNik
@@ -61,7 +59,7 @@ $ratioQuery = mysqli_query($conn, "
         TIMESTAMPDIFF(SECOND, sps.start_time, sps.end_time) AS durasi
     FROM sampling_process_steps sps
     JOIN users u ON sps.qc_user_id = u.id
-    WHERE u.role = 'qc'
+    WHERE u.role = 'user'
       AND DATE(sps.start_time) BETWEEN '$date_from' AND '$date_to'
       AND sps.status IN ('done', 'paused')
       AND sps.end_time IS NOT NULL
@@ -113,7 +111,7 @@ $summaryQuery = mysqli_query($conn, "
     LEFT JOIN sampling_process_steps sps ON sps.qc_user_id = u.id
         AND DATE(sps.created_at) BETWEEN '$date_from' AND '$date_to'
         AND sps.status = 'done'
-    WHERE u.role = 'qc' $whereNik
+    WHERE u.role = 'user' $whereNik
     GROUP BY u.id, u.nama, u.nik
     ORDER BY total_step DESC
 ");

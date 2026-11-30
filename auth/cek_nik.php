@@ -23,7 +23,7 @@ if (!$u) {
     exit;
 }
 
-$ROLE = ['admin' => 'Manager', 'foreman' => 'Foreman', 'qc' => 'QC Staff', 'operator' => 'Operator'];
+$ROLE = ['superadmin' => 'Superadmin', 'admin' => 'Admin', 'user' => 'User'];
 echo json_encode([
     'found' => true,
     'nama'  => $u['nama'],

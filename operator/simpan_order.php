@@ -6,10 +6,8 @@ include '../config/shift.php';
 include '../config/csrf.php';
 /** @var mysqli $conn */
 
-if (!isset($_SESSION['id'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
+include_once __DIR__ . '/../config/auth.php';
+qcWajib(QC_LANTAI);
 
 csrfVerify();
 
