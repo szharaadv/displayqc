@@ -4,6 +4,7 @@ session_start();
 include '../config/koneksi.php';
 include '../config/csrf.php';
 include '../config/foreman.php';
+include '../config/user_pusat.php';
 /** @var mysqli $conn */
 
 if (!isset($_SESSION['id']) || ($_SESSION['role'] ?? '') !== 'admin') {
@@ -11,6 +12,19 @@ if (!isset($_SESSION['id']) || ($_SESSION['role'] ?? '') !== 'admin') {
     exit;
 }
 fmCekMigrasi($conn);
+
+// Tarik perubahan terbaru dari akun gabungan (db_qc_user), mis. akses yang diberikan dari QC Product
+upSelaraskan($conn);
+
+// Info tambahan dari akun gabungan: wajib ganti password, punya akses QC Product, akun berlevel admin
+$pusat = [];
+$q = mysqli_query(upKoneksi(),
+    "SELECT u.nik, u.wajib_ganti_password,
+            MAX(a.aplikasi = 'qcproduct') AS qc,
+            MAX(a.level_akses IN ('admin','superadmin')) AS tinggi
+       FROM users u LEFT JOIN user_akses a ON a.id_user = u.id_user
+      GROUP BY u.id_user");
+while ($r = mysqli_fetch_assoc($q)) $pusat[strtoupper($r['nik'])] = $r;
 
 $ROLE = ['admin' => 'Admin', 'foreman' => 'Foreman', 'qc' => 'QC', 'operator' => 'Operator'];
 $ROLE_BADGE = ['admin' => 'b-red', 'foreman' => 'b-blue', 'qc' => 'b-green', 'operator' => ''];
@@ -58,6 +72,12 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
             A user can only be <strong>deleted</strong> if they have no history (orders, sampling, attendance, OT);
             users with history should be deactivated instead so their data stays intact.
         </p>
+        <p class="intro">
+            Accounts are <strong>shared with QC Product</strong> (one NIK = one account, one password for both apps).
+            Adding a NIK that already has a QC Product account just gives it E-Display access.
+            When you set a password for someone else, they must change it at their next sign-in.
+            Name/NIK/password of accounts that are admins in a QC application can only be changed by the QC Product superadmin.
+        </p>
 
         <div class="toolbar">
             <div class="seg">
@@ -78,7 +98,11 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
                         $fid = (int)$u['foreman_id']; ?>
                         <tr class="<?php echo (int)$u['status'] === 1 ? '' : 'dim'; ?>">
                             <td><?php echo htmlspecialchars($u['nik'] ?? ''); ?></td>
-                            <td><strong><?php echo htmlspecialchars($u['nama']); ?></strong></td>
+                            <?php $pu = $pusat[strtoupper((string)$u['nik'])] ?? null; ?>
+                            <td><strong><?php echo htmlspecialchars($u['nama']); ?></strong>
+                                <?php if ($pu && (int)$pu['qc']): ?><span class="badge" title="Also has QC Product access">+ QC Product</span><?php endif; ?>
+                                <?php if ($pu && (int)$pu['wajib_ganti_password']): ?><span class="badge b-red" title="Must change password at next sign-in">must change pw</span><?php endif; ?>
+                            </td>
                             <td><span class="badge <?php echo $ROLE_BADGE[$u['role']] ?? ''; ?>"><?php echo $ROLE[$u['role']] ?? $u['role']; ?></span></td>
                             <td><?php echo $fid && isset($users[$fid]) ? htmlspecialchars($users[$fid]['nama']) : '<span class="nik">—</span>'; ?></td>
                             <td><?php echo (int)$u['status'] === 1 ? '<span class="badge b-green">Active</span>' : '<span class="badge">Inactive</span>'; ?></td>
@@ -148,6 +172,8 @@ $tampil = isset($ROLE[$filter]) ? array_filter($users, fn($u) => $u['role'] === 
 var USERS = <?php echo json_encode(array_values(array_map(fn($u) => [
     'id' => (int)$u['id'], 'nik' => $u['nik'], 'nama' => $u['nama'], 'role' => $u['role'],
     'foreman_id' => (int)$u['foreman_id'], 'status' => (int)$u['status'],
+    // Akun admin di aplikasi QC mana pun: nama/NIK/password hanya diubah dari QC Product
+    'terkunci' => (int)($pusat[strtoupper((string)$u['nik'])]['tinggi'] ?? 0) === 1,
 ], $users))); ?>;
 var SELF_ID = <?php echo (int)$_SESSION['id']; ?>;
 
@@ -162,10 +188,17 @@ function bukaModal(id) {
     el('m-title').textContent = id ? 'Edit User' : 'Add User';
     el('f-id').value = u.id; el('f-nik').value = u.nik || ''; el('f-nama').value = u.nama;
     el('f-role').value = u.role; el('f-foreman').value = u.foreman_id; el('f-status').value = u.status;
-    el('f-pass').value = ''; el('f-pass').required = !id;
-    el('h-pass').textContent = id ? 'Leave blank to keep current' : 'Required for new users';
+    el('f-pass').value = ''; el('f-pass').required = false;
+    el('h-pass').textContent = id
+        ? 'Leave blank to keep current. If set, the user must change it at next sign-in.'
+        : 'Required unless the NIK already has a QC Product account (then its password is kept).';
     // Admin yang sedang login tidak bisa menurunkan role / menonaktifkan dirinya sendiri.
     el('f-role').disabled = el('f-status').disabled = (id === SELF_ID);
+    // Akun admin di aplikasi QC lain: identitas & password hanya dari QC Product (kecuali akun sendiri)
+    var kunci = !!u.terkunci && id !== SELF_ID;
+    el('f-nik').readOnly = el('f-nama').readOnly = kunci;
+    el('f-pass').disabled = kunci;
+    if (kunci) el('h-pass').textContent = 'Managed by QC Product superadmin (admin account).';
     syncForeman();
     el('modal').classList.add('open');
     el('f-nama').focus();
